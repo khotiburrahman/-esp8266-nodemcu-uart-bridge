@@ -1,1 +1,1 @@
-src/b860h_monitor/monitor-serial.ino
+/src/b860h_monitor/monitor-serial.ino
