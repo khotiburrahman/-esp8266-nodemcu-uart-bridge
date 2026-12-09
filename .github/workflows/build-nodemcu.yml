@@ -1,0 +1,131 @@
+name: Build ESP8266 Target
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'target.txt'
+      - 'src/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve target path and output name
+        id: target
+        run: |
+          RAW=$(tr -d '\r\n' < target.txt | xargs)
+          if [ -z "$RAW" ]; then
+            echo "Error: target.txt kosong"
+            exit 1
+          fi
+
+          # Kasus 1: Path file .ino (misal: src/foo/bar.ino atau foo/bar.ino)
+          if [[ "$RAW" == *.ino ]]; then
+            if [[ "$RAW" == src/* ]]; then
+              FILE_PATH="$RAW"
+            else
+              FILE_PATH="src/$RAW"
+            fi
+
+            if [ ! -f "$FILE_PATH" ]; then
+              echo "Error: File $FILE_PATH tidak ditemukan"
+              exit 1
+            fi
+
+            SKETCH_DIR=$(dirname "$FILE_PATH")
+            BASE_NAME=$(basename "$FILE_PATH" .ino)
+            COMPILE_INPUT="$FILE_PATH"
+            BIN_FILENAME="${BASE_NAME}.ino.bin"
+            OUT_NAME="$BASE_NAME"
+
+          # Kasus 2: Nama folder (misal: b860h_uart_bridge atau src/b860h_uart_bridge)
+          else
+            if [[ "$RAW" == src/* ]]; then
+              SKETCH_DIR="$RAW"
+            else
+              SKETCH_DIR="src/$RAW"
+            fi
+
+            FOLDER_NAME=$(basename "$SKETCH_DIR")
+            INO_FILE="${SKETCH_DIR}/${FOLDER_NAME}.ino"
+
+            if [ ! -d "$SKETCH_DIR" ] || [ ! -f "$INO_FILE" ]; then
+              echo "Error: Folder $SKETCH_DIR atau file $INO_FILE tidak ditemukan"
+              exit 1
+            fi
+
+            COMPILE_INPUT="$SKETCH_DIR"
+            BIN_FILENAME="${FOLDER_NAME}.ino.bin"
+            OUT_NAME="$FOLDER_NAME"
+          fi
+
+          echo "compile_input=$COMPILE_INPUT" >> "$GITHUB_OUTPUT"
+          echo "bin_filename=$BIN_FILENAME" >> "$GITHUB_OUTPUT"
+          echo "out_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Arduino CLI & ESP8266 core
+        id: arduino-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/bin
+          key: arduino-esp8266-nodemcuv2-${{ runner.os }}-v1
+          restore-keys: |
+            arduino-esp8266-nodemcuv2-${{ runner.os }}-
+
+      - name: Install Arduino CLI & ESP8266 core (jika belum ter-cache)
+        run: |
+          mkdir -p ~/bin ~/.arduino15
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+          if [ ! -x "$HOME/bin/arduino-cli" ]; then
+            curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          fi
+
+          export PATH="$HOME/bin:$PATH"
+
+          if [ ! -f "$HOME/.arduino15/arduino-cli.yaml" ]; then
+            arduino-cli config init
+            arduino-cli config add board_manager.additional_urls http://arduino.esp8266.com/stable/package_esp8266com_index.json
+          fi
+
+          if ! arduino-cli core list | grep -q "esp8266:esp8266"; then
+            arduino-cli core update-index
+            arduino-cli core install esp8266:esp8266
+          fi
+
+      - name: Compile for ESP8266 NodeMCU
+        run: |
+          mkdir -p /tmp/build_out
+          arduino-cli compile \
+            --fqbn esp8266:esp8266:nodemcuv2 \
+            --output-dir /tmp/build_out \
+            "${{ steps.target.outputs.compile_input }}"
+
+      - name: Copy compiled .bin to bin/ folder
+        run: |
+          mkdir -p bin
+          cp "/tmp/build_out/${{ steps.target.outputs.bin_filename }}" "bin/${{ steps.target.outputs.out_name }}.bin"
+
+      - name: Commit and push .bin
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "bin/${{ steps.target.outputs.out_name }}.bin"
+          if ! git diff --staged --quiet; then
+            git commit -m "build(${{ steps.target.outputs.out_name }}): update ESP8266 binary"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "Tidak ada perubahan pada hasil .bin"
+          fi
