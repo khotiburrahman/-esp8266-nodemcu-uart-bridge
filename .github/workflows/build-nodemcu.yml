@@ -79,8 +79,9 @@ jobs:
           path: |
             ~/.arduino15
             ~/bin
-          key: arduino-esp8266-nodemcuv2-${{ runner.os }}-v1
+          key: arduino-esp8266-nodemcuv2-xtal160-${{ runner.os }}-v2
           restore-keys: |
+            arduino-esp8266-nodemcuv2-xtal160-${{ runner.os }}-
             arduino-esp8266-nodemcuv2-${{ runner.os }}-
 
       - name: Install Arduino CLI & ESP8266 core (jika belum ter-cache)
@@ -103,11 +104,11 @@ jobs:
             "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" core install esp8266:esp8266
           fi
 
-      - name: Compile for ESP8266 NodeMCU
+      - name: Compile for ESP8266 NodeMCU (160MHz)
         run: |
           mkdir -p /tmp/build_out
           "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" compile \
-            --fqbn esp8266:esp8266:nodemcuv2 \
+            --fqbn esp8266:esp8266:nodemcuv2:xtal=160 \
             --output-dir /tmp/build_out \
             "${{ steps.target.outputs.compile_input }}"
 
@@ -122,7 +123,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f "bin/${{ steps.target.outputs.out_name }}.bin"
           if ! git diff --staged --quiet; then
-            git commit -m "build(${{ steps.target.outputs.out_name }}): update ESP8266 binary"
+            git commit -m "build(${{ steps.target.outputs.out_name }}): update ESP8266 binary (xtal=160)"
             git pull --rebase origin main
             git push origin main
           else
