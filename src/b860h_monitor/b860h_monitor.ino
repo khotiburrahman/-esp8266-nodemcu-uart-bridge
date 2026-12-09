@@ -10,23 +10,26 @@
  *
  *  JANGAN hubungkan 3.3V/VIN ke B860H.
  *
- *  Catatan penting:
+ *  CATATAN PENTING:
+ *    - CPU harus 160MHz agar SoftwareSerial stabil di 115200.
+ *      Di proyek ini, 160MHz diatur lewat FQBN build:
+ *        esp8266:esp8266:nodemcuv2:xtal=160
+ *      JANGAN panggil system_update_cpu_freq() secara manual,
+ *      karena fungsi itu tidak tersedia di core 3.x tanpa
+ *      header user_interface.h.
+ *
  *    - SoftwareSerial di ESP8266 TIDAK RELIABEL di atas 115200.
- *      Kalau B860H output di 921600/1500000, kode ini tidak akan
- *      bisa membacanya. Butuh USB-TTL adapter eksternal (CP2102/FT232).
- *    - system_update_cpu_freq(160) WAJIB agar SoftwareSerial stabil.
+ *      Kalau B860H output di 921600/1500000, kode ini tidak
+ *      akan bisa membacanya. Butuh USB-TTL adapter eksternal
+ *      (CP2102/FT232).
  *
  *  Perintah Serial Monitor (ketik lalu Enter):
  *    mark    - tandai posisi di log
- *    pause   - hentikan tampilan (streaming tetap jalan di background)
+ *    pause   - hentikan tampilan
  *    resume  - lanjutkan tampilan
  *    status  - tampilkan statistik
  *    baud    - tampilkan baud aktif
  *    <lain>  - dikirim apa adanya ke B860H
- *
- *  Ganti TARGET_BAUD sesuai kebutuhan:
- *    115200, 921600, 1500000 (yang terakhir TIDAK akan bekerja
- *    dengan SoftwareSerial — hanya sebagai referensi)
  */
 
 #include <SoftwareSerial.h>
@@ -112,8 +115,8 @@ void handlePcCommand(const String& rawCmd) {
 
 // ---------- SETUP ----------
 void setup() {
-  // WAJIB: naikkan CPU ke 160MHz agar SoftwareSerial stabil di 115200
-  system_update_cpu_freq(160);
+  // CPU 160MHz sudah di-set lewat FQBN (xtal=160).
+  // JANGAN panggil system_update_cpu_freq() di sini.
 
   Serial.begin(PC_BAUD);
   targetSerial.begin(TARGET_BAUD);
@@ -121,6 +124,7 @@ void setup() {
   delay(200);
   printBanner("B860H UART DIAGNOSTIC BRIDGE READY");
   Serial.printf("Target baud : %ld\n", TARGET_BAUD);
+  Serial.printf("F_CPU       : %u Hz\n", (unsigned)F_CPU);
   Serial.println("Perintah    : mark | pause | resume | status | baud | <lain>");
   Serial.println();
 }
@@ -159,7 +163,6 @@ void loop() {
     if (pauseDisplay) continue;
 
     if (raw == '\n') {
-      // Akhir baris: cek flag, reset buffer
       if (currentLine.length() > 0) {
         lineCount++;
         if (isImportantLine(currentLine)) {
@@ -186,7 +189,6 @@ void loop() {
       }
       Serial.write(outChar);
 
-      // Batasi panjang buffer agar tidak OOM
       if (currentLine.length() < MAX_LINE_LEN) {
         currentLine += outChar;
       }
