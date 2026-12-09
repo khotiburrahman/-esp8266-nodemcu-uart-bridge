@@ -85,29 +85,28 @@ jobs:
 
       - name: Install Arduino CLI & ESP8266 core (jika belum ter-cache)
         run: |
-          mkdir -p ~/bin ~/.arduino15
+          mkdir -p "$HOME/bin" "$HOME/.arduino15"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-
-          if [ ! -x "$HOME/bin/arduino-cli" ]; then
-            curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
-          fi
-
           export PATH="$HOME/bin:$PATH"
 
-          if [ ! -f "$HOME/.arduino15/arduino-cli.yaml" ]; then
-            arduino-cli config init
-            arduino-cli config add board_manager.additional_urls http://arduino.esp8266.com/stable/package_esp8266com_index.json
+          if [ ! -x "$HOME/bin/arduino-cli" ]; then
+            curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/bin" sh
           fi
 
-          if ! arduino-cli core list | grep -q "esp8266:esp8266"; then
-            arduino-cli core update-index
-            arduino-cli core install esp8266:esp8266
+          if [ ! -f "$HOME/.arduino15/arduino-cli.yaml" ]; then
+            "$HOME/bin/arduino-cli" config init --config-dir "$HOME/.arduino15"
+            "$HOME/bin/arduino-cli" config --config-dir "$HOME/.arduino15" add board_manager.additional_urls http://arduino.esp8266.com/stable/package_esp8266com_index.json
+          fi
+
+          if ! "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" core list | grep -q "esp8266:esp8266"; then
+            "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" core update-index
+            "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" core install esp8266:esp8266
           fi
 
       - name: Compile for ESP8266 NodeMCU
         run: |
           mkdir -p /tmp/build_out
-          arduino-cli compile \
+          "$HOME/bin/arduino-cli" --config-dir "$HOME/.arduino15" compile \
             --fqbn esp8266:esp8266:nodemcuv2 \
             --output-dir /tmp/build_out \
             "${{ steps.target.outputs.compile_input }}"
